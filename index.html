@@ -18,6 +18,147 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon_io/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon_io/favicon-16x16.png">
   <link rel="stylesheet" href="Assets/styles.css">
+  <style>
+    :root {
+      --zomax-motion: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #f8fafc;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: -12%;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 12% 8%, rgba(255, 237, 213, 0.9), transparent 35%),
+        radial-gradient(ellipse at 88% 18%, rgba(219, 234, 254, 0.6), transparent 32%),
+        radial-gradient(ellipse at 68% 92%, rgba(255, 247, 237, 0.8), transparent 36%);
+      animation: zomax-ambient 28s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+
+    #app {
+      position: relative;
+      z-index: 1;
+    }
+
+    #desktopHeader,
+    #mobileHeader,
+    .mobile-bottom-nav {
+      background-color: rgba(255, 255, 255, 0.9);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+    }
+
+    .mobile-bottom-nav {
+      border-top: 1px solid rgba(226, 232, 240, 0.85);
+      box-shadow: 0 -10px 30px -24px rgba(15, 23, 42, 0.3);
+    }
+
+    button:not(:disabled) {
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        transform 180ms var(--zomax-motion),
+        box-shadow 180ms var(--zomax-motion),
+        background-color 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease,
+        opacity 180ms ease;
+    }
+
+    button:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+
+    button:not(:disabled):active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    button:focus-visible {
+      outline: 3px solid rgba(249, 115, 22, 0.35);
+      outline-offset: 3px;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    button[class*="bg-orange-500"],
+    button[class*="bg-orange-600"] {
+      box-shadow: 0 10px 24px -14px rgba(234, 88, 12, 0.7);
+    }
+
+    button[class*="bg-orange-500"]:hover:not(:disabled),
+    button[class*="bg-orange-600"]:hover:not(:disabled) {
+      box-shadow: 0 14px 28px -14px rgba(234, 88, 12, 0.85);
+    }
+
+    button[class*="bg-emerald-600"] {
+      box-shadow: 0 10px 24px -14px rgba(5, 150, 105, 0.45);
+    }
+
+    .mobile-nav-item.active {
+      color: #ea580c;
+    }
+
+    .page.active {
+      animation: zomax-page-enter 420ms var(--zomax-motion) both;
+    }
+
+    .home-seller-banner {
+      transition: box-shadow 220ms ease, transform 220ms var(--zomax-motion);
+    }
+
+    .home-seller-banner:hover {
+      box-shadow: 0 24px 60px -32px rgba(15, 23, 42, 0.35);
+      transform: translateY(-2px);
+    }
+
+    @keyframes zomax-ambient {
+      from {
+        transform: translate3d(-1.5%, 0, 0) scale(1);
+      }
+      to {
+        transform: translate3d(1.5%, -1%, 0) scale(1.04);
+      }
+    }
+
+    @keyframes zomax-page-enter {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
 </head>
 
 <body>
@@ -256,7 +397,7 @@
       </section>
 
       <!-- HOME -->
-      <section id="page-home" class="page">
+      <section id="page-home" class="page active">
         <div class="home-utility-bar">
           <span><i data-lucide="map-pin"></i> Built for buyers and suppliers across Nigeria</span>
           <button onclick="navigate('sell')">Start selling <i data-lucide="arrow-up-right"></i></button>
