@@ -1689,23 +1689,28 @@ function filterByCategory(category) {
   currentSearch = "";
   const desktopSearch = document.getElementById("desktopSearch");
   const mobileSearch = document.getElementById("mobileSearch");
+  const mobileHeaderSearch = document.getElementById("mobileHeaderSearch");
   if (desktopSearch) desktopSearch.value = "";
   if (mobileSearch) mobileSearch.value = "";
+  if (mobileHeaderSearch) mobileHeaderSearch.value = "";
   navigate("shop");
 }
 
-function searchMarketplace(categoryOverride = null) {
+function searchMarketplace(categoryOverride = null, searchValue = null) {
+  const homeSearch = document.getElementById("homeSearch");
   const selectedCategory = categoryOverride || document.getElementById("homeSearchCategory").value;
   const categoryIds = categories.map(category => category.id);
   currentSearch = categoryOverride && !categoryIds.includes(categoryOverride)
     ? categoryOverride
-    : document.getElementById("homeSearch").value.trim();
+    : String(searchValue ?? homeSearch.value).trim();
   const categoryFilter = document.getElementById("categoryFilter");
   const desktopSearch = document.getElementById("desktopSearch");
   const mobileSearch = document.getElementById("mobileSearch");
+  const mobileHeaderSearch = document.getElementById("mobileHeaderSearch");
   if (categoryFilter) categoryFilter.value = categoryIds.includes(selectedCategory) ? selectedCategory : "all";
   if (desktopSearch) desktopSearch.value = currentSearch;
   if (mobileSearch) mobileSearch.value = currentSearch;
+  if (mobileHeaderSearch) mobileHeaderSearch.value = currentSearch;
   navigate("shop");
 }
 

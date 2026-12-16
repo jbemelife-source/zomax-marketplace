@@ -11,13 +11,13 @@
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" src="https://kommodo.ai/i/83QYs7D2KZdh4mOhMC3q" href="">
-  <script defer src="main.js?v=20260926-auth4"></script>
+  <script defer src="main.js?v=20261216-mobile-search"></script>
   <!-- Favicon -->
   <link rel="icon" type="image/x-icon" href="favicon_io/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="favicon_io/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon_io/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon_io/favicon-16x16.png">
-  <link rel="stylesheet" href="Assets/styles.css">
+  <link rel="stylesheet" href="Assets/styles.css?v=20261216-mobile-search">
   <style>
     :root {
       --zomax-motion: cubic-bezier(0.22, 1, 0.36, 1);
@@ -367,6 +367,12 @@
           </button>
         </div>
       </div>
+      <form class="mobile-header-search" role="search" aria-label="Search the marketplace" onsubmit="event.preventDefault(); searchMarketplace(null, this.elements.query.value);">
+        <label class="sr-only" for="mobileHeaderSearch">Search products, sellers, or categories</label>
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input id="mobileHeaderSearch" name="query" type="search" placeholder="Search products or suppliers" autocomplete="off" />
+        <button type="submit" aria-label="Search marketplace"><span>Search</span><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+      </form>
     </header>
 
     <main class="mx-auto max-w-7xl px-4 pb-28 pt-5 md:px-6 md:pb-10 md:pt-8">
