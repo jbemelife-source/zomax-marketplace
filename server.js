@@ -2,10 +2,16 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs/promises");
 const crypto = require("crypto");
+const os = require("os");
 const QRCode = require("qrcode");
 
 const app = express();
-const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, "data");
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : process.env.VERCEL
+    ? path.join(os.tmpdir(), "zomax-marketplace-data")
+    : path.join(__dirname, "data");
+let dataInitialization;
 
 const files = {
   products: path.join(dataDir, "products.json"),
@@ -63,6 +69,11 @@ async function ensureDataFiles() {
       }
     })
   );
+}
+
+function initializeDataFiles() {
+  if (!dataInitialization) dataInitialization = ensureDataFiles();
+  return dataInitialization;
 }
 
 function publicUser(user) {
@@ -157,6 +168,9 @@ async function writeJson(filePath, data) {
 app.disable("x-powered-by");
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+  initializeDataFiles().then(() => next(), next);
+});
 app.use(express.static(path.join(__dirname)));
 
 app.get("/health", (req, res) => {
@@ -685,13 +699,17 @@ app.get("*", (req, res) => {
 const port = Number(process.env.PORT) || 3000;
 
 async function startServer() {
-  await ensureDataFiles();
+  await initializeDataFiles();
   app.listen(port, () => {
     console.log(`Zomax backend running on http://localhost:${port}`);
   });
 }
 
-startServer().catch((error) => {
-  console.error("Failed to start server:", error);
-  process.exit(1);
-});
+if (require.main === module && !process.env.VERCEL) {
+  startServer().catch((error) => {
+    console.error("Failed to start server:", error);
+    process.exit(1);
+  });
+}
+
+module.exports = app;

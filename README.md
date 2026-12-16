@@ -49,3 +49,9 @@ The server health check is available at `/health`.
 
 `render.yaml` defines the Render web service. It installs dependencies with
 `npm install`, starts the app with `npm start`, and supplies `PORT=10000`.
+
+`vercel.json` configures the same Express app as a Vercel Node.js function and
+routes storefront and API requests through it. Vercel's function filesystem is
+ephemeral, so the JSON-backed API data is stored under `/tmp` there and is not
+persistent across deployments or function instances. Use a persistent database
+before relying on Vercel for production marketplace data.

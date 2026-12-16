@@ -338,6 +338,13 @@ textarea:focus {
 .header-icon-button { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; transition: background 0.18s ease, color 0.18s ease; }
 .header-icon-button.active { background: #edf5ef; color: #197965; }
 .desktop-nav-item.active:not(.desktop-main-nav .desktop-nav-item) { color: #b44e2c; }
+.mobile-header-search { display: none; }
+.mobile-header-search:focus-within { outline: 3px solid rgba(39, 132, 110, 0.2); outline-offset: 2px; }
+.mobile-header-search > i { width: 18px; flex: 0 0 18px; color: #748078; }
+.mobile-header-search input { width: 100%; min-width: 0; height: 42px; border: 0; background: transparent; color: #263d33; box-shadow: none; font-size: 1rem; }
+.mobile-header-search input:focus { outline: none; }
+.mobile-header-search button { display: inline-flex; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border-radius: 10px; background: #214f40; color: white; font-size: 0.72rem; font-weight: 800; }
+.mobile-header-search button i { width: 14px; }
 
 .home-marketplace-hero {
   display: grid;
@@ -470,6 +477,10 @@ textarea:focus {
   #desktopHeader > div > .flex.items-center.gap-3 { order: 3; }
   #desktopHeader .desktop-main-nav { order: 4; flex: 1 0 100%; justify-content: space-between; border-top: 1px solid #edf0ed; }
   #desktopHeader .desktop-main-nav .desktop-nav-item { padding: 9px 12px; }
+}
+
+@media (max-width: 767px) {
+  .mobile-header-search { display: flex; align-items: center; gap: 9px; margin: 0 12px 10px; padding: 4px 5px 4px 12px; border: 1px solid #e3e9e4; border-radius: 14px; background: #f7f8f5; }
 }
 
 @media (max-width: 700px) {
@@ -788,7 +799,7 @@ body.auth-screen main { display: grid; min-height: 100vh; align-items: center; p
   #page-home .home-hero-copy > p { max-width: 310px; margin-top: 12px; font-size: 0.75rem; }
   #page-home .home-search { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 5px; margin-top: 18px; padding: 5px; border-radius: 12px; }
   #page-home .home-search > i { margin-left: 5px; }
-  #page-home .home-search input { font-size: 0.68rem; }
+  #page-home .home-search input { font-size: 1rem; }
   #page-home .home-search select { grid-column: 1 / 3; grid-row: 2; height: 33px; margin: 0 0 0 4px; padding-left: 3px; border-left: 0; border-top: 1px solid #e4e9e5; }
   #page-home .home-search button { grid-column: 3; grid-row: 1 / 3; min-width: 72px; min-height: 46px; padding: 0 9px; border-radius: 9px; font-size: 0.68rem; }
   #page-home .home-section { margin-top: 31px; }
