@@ -11,6 +11,9 @@ const dataDir = process.env.DATA_DIR
   : process.env.VERCEL
     ? path.join(os.tmpdir(), "zomax-marketplace-data")
     : path.join(__dirname, "data");
+const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const productMediaBucket = "zomax-product-media";
 let dataInitialization;
 
 const files = {
@@ -71,7 +74,133 @@ async function ensureDataFiles() {
   );
 }
 
+function databaseConfigurationError() {
+  if (Boolean(supabaseUrl) !== Boolean(supabaseServiceRoleKey)) {
+    return "Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.";
+  }
+  if (process.env.VERCEL && !supabaseUrl) {
+    return "Configure Supabase before using the marketplace API.";
+  }
+  if (supabaseUrl) {
+    try {
+      const url = new URL(supabaseUrl);
+      if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/") {
+        return "SUPABASE_URL must be a valid project URL.";
+      }
+    } catch {
+      return "SUPABASE_URL must be a valid project URL.";
+    }
+  }
+  return "";
+}
+
+function hasSupabaseConfig() {
+  return Boolean(supabaseUrl && supabaseServiceRoleKey);
+}
+
+async function supabaseRequest(url, options = {}) {
+  let response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers: {
+        apikey: supabaseServiceRoleKey,
+        Authorization: `Bearer ${supabaseServiceRoleKey}`,
+        ...options.headers
+      }
+    });
+  } catch (cause) {
+    const error = new Error("Unable to reach Supabase.");
+    error.statusCode = 502;
+    error.cause = cause;
+    throw error;
+  }
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    const error = new Error(`Supabase request failed (${response.status}): ${detail}`);
+    error.statusCode = 502;
+    throw error;
+  }
+  return response;
+}
+
+function requestError(message, statusCode) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function parseProductMedia(dataUrl, kind) {
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  const extensions = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov"
+  };
+  const mimeType = match?.[1];
+  const isExpectedKind = kind === "image" ? mimeType?.startsWith("image/") : mimeType?.startsWith("video/");
+  if (!match || !extensions[mimeType] || !isExpectedKind) {
+    throw requestError(`Product ${kind} must use a supported file format.`, 400);
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.toString("base64") !== match[2]) {
+    throw requestError(`Product ${kind} data is invalid.`, 400);
+  }
+  return { buffer, extension: extensions[mimeType], mimeType };
+}
+
+async function storeProductMedia(ownerId, imageSources, videoSource) {
+  if (!hasSupabaseConfig()) return { images: imageSources, video: videoSource };
+  if (imageSources.length > 8) throw requestError("Upload up to 8 product photos.", 400);
+
+  const filesToUpload = [
+    ...imageSources.map(source => ({ source, kind: "image" })),
+    ...(videoSource ? [{ source: videoSource, kind: "video" }] : [])
+  ];
+  const preparedFiles = filesToUpload.map(file => {
+    if (/^https:\/\//i.test(file.source)) return { ...file, url: file.source };
+    return { ...file, ...parseProductMedia(file.source, file.kind) };
+  });
+  const totalSize = preparedFiles.reduce((sum, file) => sum + (file.buffer?.length || 0), 0);
+  if (totalSize > 3 * 1024 * 1024) {
+    throw requestError("The combined product photos and video must be 3MB or smaller.", 413);
+  }
+
+  const publicUrls = [];
+  for (const file of preparedFiles) {
+    if (file.url) {
+      publicUrls.push(file.url);
+      continue;
+    }
+    const objectPath = `${encodeURIComponent(ownerId)}/${crypto.randomUUID()}.${file.extension}`;
+    const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+    const uploadUrl = new URL(`/storage/v1/object/${productMediaBucket}/${encodedPath}`, supabaseUrl);
+    await supabaseRequest(uploadUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": file.mimeType,
+        "x-upsert": "false"
+      },
+      body: file.buffer
+    });
+    const publicUrl = new URL(
+      `/storage/v1/object/public/${productMediaBucket}/${encodedPath}`,
+      supabaseUrl
+    );
+    publicUrls.push(publicUrl.toString());
+  }
+
+  return {
+    images: publicUrls.slice(0, imageSources.length),
+    video: videoSource ? publicUrls[publicUrls.length - 1] : ""
+  };
+}
+
 function initializeDataFiles() {
+  if (hasSupabaseConfig() || process.env.VERCEL || databaseConfigurationError()) return Promise.resolve();
   if (!dataInitialization) dataInitialization = ensureDataFiles();
   return dataInitialization;
 }
@@ -151,7 +280,15 @@ function passwordsMatch(password, salt, expectedHash) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
-async function readJson(filePath, fallback) {
+async function readDataValue(key, fallback, filePath) {
+  if (hasSupabaseConfig()) {
+    const url = new URL("/rest/v1/zomax_data", supabaseUrl);
+    url.searchParams.set("key", `eq.${key}`);
+    url.searchParams.set("select", "value");
+    const response = await supabaseRequest(url);
+    const rows = await response.json();
+    return rows.length ? rows[0].value : fallback;
+  }
   try {
     const raw = await fs.readFile(filePath, "utf8");
     return JSON.parse(raw);
@@ -160,18 +297,56 @@ async function readJson(filePath, fallback) {
   }
 }
 
-async function writeJson(filePath, data) {
+async function writeDataValue(key, data, filePath) {
+  if (hasSupabaseConfig()) {
+    const url = new URL("/rest/v1/zomax_data", supabaseUrl);
+    url.searchParams.set("on_conflict", "key");
+    await supabaseRequest(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify([{ key, value: data }])
+    });
+    return;
+  }
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, JSON.stringify(data, null, 2), "utf8");
+}
+
+async function readJson(filePath, fallback) {
+  return readDataValue(path.basename(filePath, ".json"), fallback, filePath);
+}
+
+async function writeJson(filePath, data) {
+  return writeDataValue(path.basename(filePath, ".json"), data, filePath);
+}
+
+function userDataFile(collection, userId) {
+  const userHash = crypto.createHash("sha256").update(userId).digest("hex");
+  return path.join(dataDir, `${collection}-${userHash}.json`);
+}
+
+async function readUserData(collection, userId, fallback) {
+  return readDataValue(`${collection}:${userId}`, fallback, userDataFile(collection, userId));
+}
+
+async function writeUserData(collection, userId, data) {
+  return writeDataValue(`${collection}:${userId}`, data, userDataFile(collection, userId));
 }
 
 app.disable("x-powered-by");
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname)));
 app.use((req, res, next) => {
+  const configurationError = databaseConfigurationError();
+  if ((req.path === "/health" || req.path.startsWith("/api/")) && configurationError) {
+    return res.status(503).json({ ok: false, error: configurationError });
+  }
   initializeDataFiles().then(() => next(), next);
 });
-app.use(express.static(path.join(__dirname)));
 
 app.get("/health", (req, res) => {
   res.json({
@@ -294,6 +469,21 @@ app.post("/api/products", async (req, res) => {
   const stores = await readJson(files.stores, []);
   const store = stores.find(item => item.ownerId === user.id);
   if (!store) return res.status(400).json({ error: "Create your store profile before publishing products." });
+  if ((image !== undefined && image !== null && typeof image !== "string") ||
+      (body.images !== undefined && !Array.isArray(body.images)) ||
+      (Array.isArray(body.images) && body.images.some(item => typeof item !== "string")) ||
+      (body.video !== undefined && typeof body.video !== "string")) {
+    return res.status(400).json({ error: "Product photos and video must be valid uploads." });
+  }
+  const submittedImages = Array.isArray(body.images)
+    ? body.images
+    : [image].filter(Boolean);
+  if (submittedImages.length > 8) return res.status(400).json({ error: "Upload up to 8 product photos." });
+  const coverImage = image || submittedImages.shift();
+  if (image && submittedImages[0] === image) submittedImages.shift();
+  const imageSources = [...new Set([coverImage, ...submittedImages].filter(Boolean))];
+  if (imageSources.length > 8) return res.status(400).json({ error: "Upload up to 8 product photos." });
+  const videoSource = typeof body.video === "string" ? body.video : "";
   const numericPrice = Number(price);
   const wholesalePrice = Number(body.wholesalePrice || price);
   const minimumOrder = Number(body.minimumOrder || 1);
@@ -324,6 +514,7 @@ app.post("/api/products", async (req, res) => {
     return res.status(400).json({ error: "Quantity price breaks must increase in quantity and decrease in price." });
   }
 
+  const storedMedia = await storeProductMedia(user.id, imageSources, videoSource);
   const products = await readJson(files.products, []);
   const newProduct = {
     id: Date.now(),
@@ -344,9 +535,9 @@ app.post("/api/products", async (req, res) => {
     reviews: Number(body.reviews || 0),
     seller: seller || "Marketplace seller",
     location: location || "Unknown",
-    image: image || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85",
-    images: Array.isArray(body.images) ? body.images.filter(item => typeof item === "string").slice(0, 8) : [image].filter(Boolean),
-    video: typeof body.video === "string" ? body.video : "",
+    image: storedMedia.images[0] || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85",
+    images: storedMedia.images.slice(1),
+    video: storedMedia.video,
     description: description || "Seller-listed product on Zomax.",
     deal: Boolean(body.deal),
     stock: stockQuantity,
@@ -591,46 +782,68 @@ app.post("/api/reviews", async (req, res) => {
 });
 
 app.get("/api/cart", async (req, res) => {
-  const cart = await readJson(files.cart, []);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  const cart = await readUserData("cart", user.id, []);
   res.json(cart);
 });
 
 app.post("/api/cart", async (req, res) => {
-  const cart = req.body || [];
-  await writeJson(files.cart, cart);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  if (!Array.isArray(req.body)) return res.status(400).json({ error: "Cart must be a list." });
+  const cart = req.body;
+  await writeUserData("cart", user.id, cart);
   res.json(cart);
 });
 
 app.get("/api/wishlist", async (req, res) => {
-  const wishlist = await readJson(files.wishlist, []);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  const wishlist = await readUserData("wishlist", user.id, []);
   res.json(wishlist);
 });
 
 app.post("/api/wishlist", async (req, res) => {
-  const wishlist = req.body || [];
-  await writeJson(files.wishlist, wishlist);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  if (!Array.isArray(req.body)) return res.status(400).json({ error: "Wishlist must be a list." });
+  const wishlist = req.body;
+  await writeUserData("wishlist", user.id, wishlist);
   res.json(wishlist);
 });
 
 app.get("/api/orders", async (req, res) => {
-  const orders = await readJson(files.orders, []);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  const orders = await readUserData("orders", user.id, []);
   res.json(orders);
 });
 
 app.post("/api/orders", async (req, res) => {
-  const orders = req.body || [];
-  await writeJson(files.orders, orders);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  if (!Array.isArray(req.body)) return res.status(400).json({ error: "Orders must be a list." });
+  const orders = req.body;
+  await writeUserData("orders", user.id, orders);
   res.json(orders);
 });
 
 app.get("/api/account", async (req, res) => {
-  const account = await readJson(files.account, defaultAccount);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  const account = await readUserData("account", user.id, defaultAccount);
   res.json(account);
 });
 
 app.post("/api/account", async (req, res) => {
-  const account = req.body || defaultAccount;
-  await writeJson(files.account, account);
+  const user = await authenticatedUser(req, res);
+  if (!user) return;
+  if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+    return res.status(400).json({ error: "Account details must be an object." });
+  }
+  const account = req.body;
+  await writeUserData("account", user.id, account);
   res.json(account);
 });
 
@@ -694,6 +907,18 @@ app.post("/api/auth/logout", async (req, res) => {
 
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  console.error(`Request failed for ${req.method} ${req.path}:`, error);
+  const statusCode = Number.isInteger(error.statusCode)
+    ? error.statusCode
+    : Number.isInteger(error.status) ? error.status : 500;
+  const message = statusCode === 413
+    ? "Request body is too large."
+    : statusCode < 500 ? error.message : "The request could not be completed.";
+  res.status(statusCode).json({ error: message });
 });
 
 const port = Number(process.env.PORT) || 3000;

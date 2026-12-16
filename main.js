@@ -448,7 +448,9 @@ const backend = {
   },
   saveProductListing: async product => {
     const body = Object.assign({ ...product, ownerId: currentUser?.id || "", createdAt: new Date().toISOString() });
-    const remote = await backendApi("/api/products", { method: "POST", body });
+    const listingPayload = { ...body };
+    delete listingPayload.image;
+    const remote = await backendApi("/api/products", { method: "POST", body: listingPayload });
     const saved = remote === null ? Object.assign({ id: Date.now() }, body) : remote;
     if (!products.some(item => String(item.id) === String(saved.id))) products.unshift(saved);
     if (remote === null) localStorage.setItem("zomax_products", JSON.stringify(products));
@@ -956,6 +958,12 @@ function fallbackProductImage(product) {
   return product?.image || fallback;
 }
 
+function productImages(product) {
+  const images = Array.isArray(product?.images) ? product.images.filter(Boolean) : [];
+  const cover = fallbackProductImage(product);
+  return images[0] === cover ? images : [cover, ...images];
+}
+
 function productLocation(product) {
   return product?.location || product?.storeLocation || 'Location not set';
 }
@@ -1202,10 +1210,21 @@ async function renderStorefront(slug) {
 
 // renderDeals removed — deals page deprecated
 
+function getSellerProducts() {
+  if (!currentUser?.id) return [];
+  const ownerId = String(currentUser.id);
+  const savedStoreSlug = account.storeInfo?.storeSlug;
+  return products.filter(product => {
+    if (product.ownerId) return String(product.ownerId) === ownerId;
+    return Boolean(savedStoreSlug && product.storeSlug === savedStoreSlug);
+  });
+}
+
 function renderDashboard() {
-  const totalProducts = products.length;
-  const totalRevenue = products.reduce((sum, product) => sum + Number(product.price || 0), 0);
-  const activeProducts = products.filter(product => Number(product.stock || 0) > 0).length;
+  const sellerListings = getSellerProducts();
+  const totalProducts = sellerListings.length;
+  const totalRevenue = sellerListings.reduce((sum, product) => sum + Number(product.price || 0), 0);
+  const activeProducts = sellerListings.filter(product => Number(product.stock || 0) > 0).length;
   const averagePrice = totalProducts ? Math.round(totalRevenue / totalProducts) : 0;
   const totalOrders = orders.length;
   const quoteRequests = JSON.parse(localStorage.getItem('zomax_rfqs') || '[]');
@@ -1244,7 +1263,7 @@ function renderDashboard() {
   if (activeListingElement) activeListingElement.textContent = activeProducts;
 
   // Render recent products
-  const recentProducts = products.slice(0, 5);
+  const recentProducts = sellerListings.slice(0, 5);
   document.getElementById("dashboardProducts").innerHTML = recentProducts.length ? recentProducts.map(product => `
     <div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 transition hover:bg-orange-50">
       <img src="${fallbackProductImage(product)}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85'" alt="${product.name}" class="h-14 w-14 rounded-xl object-cover" />
@@ -1503,7 +1522,7 @@ function renderDashboardTopProducts() {
   if (!container) return;
 
   // Get products sorted by review count (popularity proxy)
-  const topProducts = products.slice().sort((a, b) => (b.reviews || 0) - (a.reviews || 0)).slice(0, 5);
+  const topProducts = getSellerProducts().slice().sort((a, b) => (b.reviews || 0) - (a.reviews || 0)).slice(0, 5);
 
   container.innerHTML = topProducts.length ? topProducts.map(product => {
     const rating = product.rating || 5;
@@ -1557,7 +1576,9 @@ function renderDashboardReviews() {
 
   // Get all reviews across products
   const allReviews = [];
+  const sellerProductIds = new Set(getSellerProducts().map(product => String(product.id)));
   Object.entries(reviewsStore).forEach(([productId, reviews]) => {
+    if (!sellerProductIds.has(String(productId))) return;
     (reviews || []).forEach(review => allReviews.push({ ...review, productId }));
   });
 
@@ -1739,7 +1760,7 @@ function setProductModalTab(tab) {
 
 function selectProductModalImage(index) {
   const product = products.find(item => item.id === currentProductModalId);
-  const images = product?.images?.length ? product.images : [fallbackProductImage(product)];
+  const images = productImages(product);
   currentProductModalImageIndex = Math.max(0, Math.min(index, images.length - 1));
   renderProductModal(currentProductModalId, currentProductModalTab);
   refreshIcons();
@@ -1747,7 +1768,7 @@ function selectProductModalImage(index) {
 
 function moveProductModalImage(direction) {
   const product = products.find(item => item.id === currentProductModalId);
-  const images = product?.images?.length ? product.images : [fallbackProductImage(product)];
+  const images = productImages(product);
   if (images.length < 2) return;
   currentProductModalImageIndex = (currentProductModalImageIndex + direction + images.length) % images.length;
   renderProductModal(currentProductModalId, currentProductModalTab);
@@ -2106,7 +2127,7 @@ function renderProductModal(id, activeTab) {
   const product = products.find(item => item.id === id);
   if (!product) return;
   const saved = wishlist.includes(id);
-  const images = product.images?.length ? product.images : [fallbackProductImage(product)];
+  const images = productImages(product);
   const activeImage = images[currentProductModalImageIndex] || images[0];
   const carouselDots = images.map((src, index) => `
     <button type="button" onclick="selectProductModalImage(${index})" aria-label="Show image ${index + 1} of ${images.length}" class="h-2 rounded-full transition-all ${currentProductModalImageIndex === index ? 'w-8 bg-orange-500' : 'w-2 bg-white/60 hover:bg-white'}"></button>
