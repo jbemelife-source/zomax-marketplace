@@ -1,0 +1,51 @@
+# Zomax Marketplace
+
+Zomax Marketplace is a small Express application that serves the storefront HTML
+and a JSON-backed API. Static pages are served from the repository root, and
+persistent application data is stored in `data/` by default.
+
+## Requirements
+
+- Node.js 18 or newer
+- npm
+
+## Run locally
+
+Install the locked dependencies and start the server:
+
+```bash
+npm ci
+npm start
+```
+
+The app listens on `http://localhost:3000` by default. For development with
+automatic restarts:
+
+```bash
+npm run dev
+```
+
+Set `PORT` to change the listening port:
+
+```bash
+PORT=8080 npm start
+```
+
+Set `DATA_DIR` to keep JSON data outside the repository. The directory and
+missing JSON files are created automatically when the server starts.
+
+```bash
+DATA_DIR=/path/to/zomax-data npm start
+```
+
+The server health check is available at `/health`.
+
+## Scripts
+
+- `npm start` - run `server.js`
+- `npm run dev` - run `server.js` with `nodemon`
+
+## Deployment
+
+`render.yaml` defines the Render web service. It installs dependencies with
+`npm install`, starts the app with `npm start`, and supplies `PORT=10000`.
