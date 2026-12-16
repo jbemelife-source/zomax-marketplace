@@ -6,9 +6,9 @@
   Overview:
   - `main.js` is organized into sections: State, Persistence, Backend Adapter,
     UI Renderers, Modal & UX helpers, and Actions. Keep functions grouped.
-  - Backend developers should implement `/api` endpoints as documented in
-    BACKEND_CONNECT.md. The `backend` adapter below provides local fallbacks
-    so the frontend remains usable without a server.
+  - Backend developers should implement matching `/api` endpoints in `server.js`.
+    The `backend` adapter below provides local fallbacks so the frontend remains
+    usable without a server.
 
   Conventions:
   - Functions that change app state should call `saveState()` after changes.
