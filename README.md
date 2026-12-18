@@ -15,8 +15,13 @@ Install the locked dependencies and start the server:
 
 ```bash
 npm ci
+npm run build:css
 npm start
 ```
+
+Tailwind utilities are compiled locally into `Assets/tailwind.css`, so the
+storefront layout does not depend on a browser CDN. Rebuild the stylesheet after
+changing utility classes. Render and Vercel run this build as part of deployment.
 
 The app listens on `http://localhost:3000` by default. For development with
 automatic restarts:

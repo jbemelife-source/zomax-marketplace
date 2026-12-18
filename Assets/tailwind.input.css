@@ -1,0 +1,5 @@
+@import "tailwindcss" source(none);
+
+@source "../index.html";
+@source "../main.js";
+@source inline("bg-{blue,emerald,orange}-100 text-{blue,emerald,orange}-700");

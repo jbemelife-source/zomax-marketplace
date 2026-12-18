@@ -797,6 +797,7 @@ async function initializeApp() {
   // Respect direct page links via hash (e.g. /shop.html -> index.html#shop)
   const requestedPage = (window.location.hash && window.location.hash.slice(1)) || new URLSearchParams(window.location.search).get('page') || 'home';
   navigate(requestedPage);
+  setupSearchInputs();
   renderDashboardAnalytics();
   refreshIcons();
 }
@@ -1698,11 +1699,12 @@ function filterByCategory(category) {
 
 function searchMarketplace(categoryOverride = null, searchValue = null) {
   const homeSearch = document.getElementById("homeSearch");
-  const selectedCategory = categoryOverride || document.getElementById("homeSearchCategory").value;
+  const homeCategory = document.getElementById("homeSearchCategory");
+  const selectedCategory = categoryOverride || homeCategory?.value || "all";
   const categoryIds = categories.map(category => category.id);
   currentSearch = categoryOverride && !categoryIds.includes(categoryOverride)
     ? categoryOverride
-    : String(searchValue ?? homeSearch.value).trim();
+    : String(searchValue ?? homeSearch?.value ?? "").trim();
   const categoryFilter = document.getElementById("categoryFilter");
   const desktopSearch = document.getElementById("desktopSearch");
   const mobileSearch = document.getElementById("mobileSearch");
@@ -1712,6 +1714,29 @@ function searchMarketplace(categoryOverride = null, searchValue = null) {
   if (mobileSearch) mobileSearch.value = currentSearch;
   if (mobileHeaderSearch) mobileHeaderSearch.value = currentSearch;
   navigate("shop");
+}
+
+function setupSearchInputs() {
+  let searchTimer;
+  const homeSearch = document.getElementById("homeSearch");
+  const mobileHeaderSearch = document.getElementById("mobileHeaderSearch");
+
+  homeSearch?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => searchMarketplace(null, homeSearch.value), 180);
+  });
+
+  mobileHeaderSearch?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const categoryFilter = document.getElementById("categoryFilter");
+      if (categoryFilter) categoryFilter.value = "all";
+      handleSearch(mobileHeaderSearch.value.trim());
+    }, 180);
+  });
+
+  const homeCategory = document.getElementById("homeSearchCategory");
+  homeCategory?.addEventListener("change", () => searchMarketplace());
 }
 
 function scrollHomeRail(elementId, direction) {
@@ -2447,8 +2472,17 @@ function removePromotionFromCart() {
 }
 
 function renderCart() {
+  const knownProducts = new Set(products.map(product => String(product.id)));
+  if (cart.some(item => !knownProducts.has(String(item.id)))) {
+    cart = cart.filter(item => knownProducts.has(String(item.id)));
+    saveState();
+    showToast("Unavailable products were removed from your cart.");
+  }
+
   const items = cartDetails();
   const summary = cartSummary();
+  const clearCartButton = document.getElementById("clearCartButton");
+  if (clearCartButton) clearCartButton.hidden = items.length === 0;
 
   if (!items.length) {
     activePromotion = null;
@@ -2462,15 +2496,15 @@ function renderCart() {
     <div class="grid gap-6 lg:grid-cols-[1fr_360px]">
       <div class="space-y-3">
         ${items.map(item => `
-          <div class="flex gap-3 rounded-2xl bg-white p-3 shadow-sm sm:gap-5 sm:p-4">
-            <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="h-24 w-24 rounded-xl object-cover sm:h-28 sm:w-28" />
+          <div class="cart-line-item flex gap-3 rounded-2xl bg-white p-3 shadow-sm sm:gap-5 sm:p-4">
+            <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="cart-line-item-image h-24 w-24 rounded-xl object-cover sm:h-28 sm:w-28" />
             <div class="min-w-0 flex-1">
               <div class="flex justify-between gap-3">
                 <div>
                   <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${categoryName(item.category)}</p>
                   <h3 class="mt-1 truncate text-sm font-black">${escapeHtml(item.name)}</h3>
                 </div>
-                <button onclick="removeFromCart(${item.id})" class="text-slate-400 hover:text-red-500">
+                <button type="button" onclick="removeFromCart(${item.id})" aria-label="Remove ${escapeHtml(item.name)} from cart" class="text-slate-400 hover:text-red-500">
                   <i data-lucide="trash-2" class="h-4 w-4"></i>
                 </button>
               </div>
@@ -2478,9 +2512,9 @@ function renderCart() {
               ${productPriceTier(item, item.qty) ? `<p class="mt-1 text-[11px] font-bold text-emerald-700">Volume price applied for ${item.qty}+ units</p>` : ""}
               <div class="mt-3 flex items-center justify-between">
                 <div class="flex items-center rounded-xl border border-slate-200">
-                  <button onclick="changeQuantity(${item.id}, -1)" class="px-3 py-1.5 text-lg">−</button>
+                  <button type="button" onclick="changeQuantity(${item.id}, -1)" aria-label="Decrease ${escapeHtml(item.name)} quantity" class="px-3 py-1.5 text-lg">−</button>
                   <span class="px-2 text-sm font-bold">${item.qty}</span>
-                  <button onclick="changeQuantity(${item.id}, 1)" class="px-3 py-1.5 text-lg">+</button>
+                  <button type="button" onclick="changeQuantity(${item.id}, 1)" aria-label="Increase ${escapeHtml(item.name)} quantity" class="px-3 py-1.5 text-lg">+</button>
                 </div>
                 <b class="text-sm">${money(item.unitPrice * item.qty)}</b>
               </div>
@@ -2489,7 +2523,7 @@ function renderCart() {
         `).join("")}
       </div>
 
-      <aside class="h-fit rounded-2xl bg-white p-5 shadow-sm">
+      <aside class="cart-order-summary h-fit rounded-2xl bg-white p-5 shadow-sm">
         <h2 class="text-lg font-black">Order summary</h2>
         <div class="mt-5 space-y-3 text-sm">
           <div class="flex justify-between"><span class="text-slate-500">Subtotal</span><b>${money(summary.subtotal)}</b></div>
@@ -2541,36 +2575,53 @@ function renderWishlist() {
 
 function renderOrders() {
   if (!orders.length) {
-    document.getElementById("ordersContent").innerHTML = emptyState("package-open", "No orders yet", "Your completed purchases will appear here.");
+    document.getElementById("ordersContent").innerHTML = emptyState("package-open", "No orders yet", "Your purchases will appear here once you place an order.");
     return;
   }
   
   document.getElementById("ordersContent").innerHTML = `
     <div class="space-y-4">
-      ${orders.map(order => `
-        <article class="rounded-2xl bg-white p-5 shadow-sm">
+      ${orders.map((order, index) => {
+        const items = Array.isArray(order.items) ? order.items : [];
+        const status = String(order.status || "Processing");
+        const statusStyle = {
+          delivered: "bg-emerald-100 text-emerald-700",
+          processing: "bg-blue-100 text-blue-700",
+          pending: "bg-amber-100 text-amber-800",
+          cancelled: "bg-red-100 text-red-700"
+        }[status.toLowerCase()] || "bg-slate-100 text-slate-700";
+        return `
+        <article class="order-history-card rounded-2xl bg-white p-5 shadow-sm" data-order-index="${index}" role="button" tabindex="0" aria-label="View order ${escapeHtml(order.id)}">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p class="text-xs font-bold uppercase tracking-widest text-slate-400">${order.id}</p>
-              <h3 class="mt-1 font-black">${order.items.length} item${order.items.length === 1 ? "" : "s"} · ${money(order.total)}</h3>
+              <p class="text-xs font-bold uppercase tracking-widest text-slate-400">${escapeHtml(order.id)}</p>
+              <h3 class="mt-1 font-black">${items.length} item${items.length === 1 ? "" : "s"} · ${money(order.total)}</h3>
             </div>
-            <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">${order.status}</span>
+            <span class="rounded-full px-3 py-1 text-xs font-black ${statusStyle}">${escapeHtml(status)}</span>
           </div>
-          <p class="mt-3 text-xs text-slate-500">${order.date}</p>
+          <p class="mt-3 text-xs text-slate-500">${escapeHtml(order.date)}</p>
           <div class="mt-4 flex gap-2 overflow-x-auto">
-            ${order.items.map(item => `
-              <img src="${item.image}" alt="${item.name}" title="${item.name}" class="h-14 w-14 rounded-xl object-cover" />
+            ${items.map(item => `
+              <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" title="${escapeHtml(item.name)}" class="h-14 w-14 rounded-xl object-cover" />
             `).join("")}
           </div>
         </article>
-      `).join("")}
+      `;}).join("")}
     </div>
   `;
 
-  // make order items clickable to open details
-  document.querySelectorAll('#ordersContent article').forEach((el, idx) => {
-    el.style.cursor = 'pointer';
-    el.addEventListener('click', () => openOrderDetail(orders[idx].id));
+  document.querySelectorAll("#ordersContent [data-order-index]").forEach(card => {
+    const openDetails = () => {
+      const order = orders[Number(card.dataset.orderIndex)];
+      if (order) openOrderDetail(order.id);
+    };
+    card.addEventListener("click", openDetails);
+    card.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openDetails();
+      }
+    });
   });
 
   refreshIcons();
