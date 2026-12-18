@@ -2,22 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zomax Marketplace</title>
-
-  <!-- Tailwind CSS browser CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="stylesheet" src="https://kommodo.ai/i/83QYs7D2KZdh4mOhMC3q" href="">
-  <script defer src="main.js?v=20261216-mobile-search"></script>
+  <script defer src="main.js?v=20261218-local-tailwind"></script>
   <!-- Favicon -->
   <link rel="icon" type="image/x-icon" href="favicon_io/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="favicon_io/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon_io/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="favicon_io/favicon-16x16.png">
-  <link rel="stylesheet" href="Assets/styles.css?v=20261216-mobile-search">
+  <link rel="stylesheet" href="Assets/tailwind.css?v=20261218-local-tailwind">
+  <link rel="stylesheet" href="Assets/styles.css?v=20261218-local-tailwind">
   <style>
     :root {
       --zomax-motion: cubic-bezier(0.22, 1, 0.36, 1);
@@ -541,12 +539,12 @@
 
       <!-- CART -->
       <section id="page-cart" class="page">
-        <div class="flex items-end justify-between">
+        <div class="commerce-page-heading">
           <div>
-            <p class="text-xs font-bold uppercase tracking-widest text-orange-500">Your selection</p>
-            <h1 class="text-3xl font-black">Shopping cart</h1>
+            <p class="commerce-page-kicker">Your selection</p>
+            <h1>Shopping cart</h1>
           </div>
-          <button onclick="clearCart()" class="text-sm font-bold text-red-500">Clear cart</button>
+          <button id="clearCartButton" type="button" onclick="clearCart()" class="commerce-page-action">Clear cart</button>
         </div>
         <div id="cartContent" class="mt-6"></div>
       </section>
@@ -562,9 +560,11 @@
 
       <!-- ORDERS -->
       <section id="page-orders" class="page">
-        <div>
-          <p class="text-xs font-bold uppercase tracking-widest text-orange-500">Purchase history</p>
-          <h1 class="text-3xl font-black">Your orders</h1>
+        <div class="commerce-page-heading">
+          <div>
+            <p class="commerce-page-kicker">Purchase history</p>
+            <h1>Your orders</h1>
+          </div>
         </div>
         <div id="ordersContent" class="mt-6"></div>
       </section>
